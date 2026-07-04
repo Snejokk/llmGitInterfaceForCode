@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Python Reader — Макет (шаблон)</title>
+<style>
+  :root {
+    --bg: #2b2b2e; --panel: #323236; --panel-line: #3d3d42; --code-bg: #262629;
+    --code-wrap: #1e1e21;
+    --ink: #d8d8dc; --ink-dim: #8a8a92; --ink-faint: #64646b;
+    --kw: #c98a9b; --fn: #8ab0c9; --var: #b0b89a; --num: #c9a98a;
+    --lib: #a99ac9; --str: #9ac0a0; --attr: #c9b48a; --comment: #6a6a72;
+    --punct: #6c6c74;
+    --hl: rgba(200,138,155,0.14);
+    --hl-loop: rgba(176,184,154,0.16); --hl-loop-line: rgba(176,184,154,0.45);
+    --active: rgba(255,255,255,0.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; min-height:100vh; }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .tabbar { display:flex; gap:2px; padding:16px 36px 0; flex-wrap:wrap; }
+  .tab { font-family:"SF Mono",Menlo,monospace; font-size:12.5px;
+    color:var(--ink-faint); background:transparent; border:1px solid transparent;
+    border-bottom:none; padding:9px 15px; border-radius:6px 6px 0 0; cursor:pointer;
+    transition:color .12s, background .12s; }
+  .tab:hover { color:var(--ink-dim); }
+  .tab.active { color:var(--ink); background:var(--code-bg);
+    border-color:var(--panel-line); }
+  .code-pane { flex:1; min-width:0; padding:22px 36px 40px; overflow-x:hidden; }
+  .code-title { font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink-faint); margin:0 0 16px 2px; }
+  pre.code { margin:0; background:var(--code-bg); border:1px solid var(--panel-line);
+    border-radius:0 8px 8px 8px; padding:22px 24px;
+    font-family:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    font-size:14px; line-height:1.95; tab-size:4; }
+  .code-line { display:flex; align-items:flex-start; border-radius:4px;
+    white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; }
+  .code-line.wrapped { background:var(--code-wrap); }
+  .line-content { flex:1; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere;
+    word-break:break-word; }
+  .ln { flex:none; display:inline-block; width:2.4em; color:var(--ink-faint); user-select:none;
+    text-align:right; margin-right:1.4em; font-size:12px; }
+  .tok { border-radius:3px; transition:background .12s; }
+  .tok[data-i]:hover { background:var(--hl); cursor:default; }
+  .kw{color:var(--kw)} .fn{color:var(--fn)} .var{color:var(--var)}
+  .num{color:var(--num)} .lib{color:var(--lib)} .str{color:var(--str)}
+  .attr{color:var(--attr)} .comment{color:var(--comment); font-style:italic}
+  .punct{color:var(--punct)} .ws{color:inherit}
+  .loop-lit{ background:var(--hl-loop)!important }
+  .loop-anchor-lit{ background:var(--hl-loop)!important;
+    box-shadow:inset 0 -2px 0 var(--hl-loop-line) }
+
+  #tooltip { position:fixed; z-index:50; white-space:nowrap; background:#17171a;
+    border:1px solid #45454b; border-radius:6px; padding:5px 10px; font-size:12px;
+    line-height:1.4; color:var(--ink); pointer-events:none; opacity:0;
+    transform:translateY(4px); transition:opacity .1s, transform .1s;
+    box-shadow:0 6px 24px rgba(0,0,0,.4); }
+  #tooltip.show { opacity:1; transform:translateY(0); }
+  #cheat { position:fixed; right:18px; bottom:16px; z-index:40; max-width:300px;
+    background:#1c1c1f; border:1px solid var(--panel-line); border-radius:8px;
+    padding:11px 13px; font-size:11px; line-height:1.5; color:var(--ink-faint);
+    box-shadow:0 4px 18px rgba(0,0,0,.35); }
+  #cheat .cheat-title { font-size:10px; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--ink-dim); margin-bottom:6px; }
+  #cheat code { display:block; font-family:"SF Mono",Menlo,monospace; font-size:11px;
+    color:var(--var); background:var(--code-bg); padding:5px 7px; border-radius:4px;
+    margin-bottom:7px; }
+  #cheat .cheat-row { margin-top:3px; }
+  #cheat b { color:var(--ink-dim); font-weight:600; }
+  #cheat .cheat-dim { color:var(--ink-faint); opacity:.75; }
+  #tooltip .tt-word { font-weight:600; }
+  #tooltip .tt-kind { font-size:10.5px; text-transform:uppercase; letter-spacing:.06em;
+    margin-left:6px; }
+  #tooltip .tt-desc { margin-top:4px; color:var(--ink-dim); }
+  .k-kw{color:var(--kw)} .k-fn{color:var(--fn)} .k-var{color:var(--var)}
+  .k-num{color:var(--num)} .k-lib{color:var(--lib)} .k-str{color:var(--str)}
+  .k-attr{color:var(--attr)}
+
+  .side { width:330px; box-sizing:border-box; background:var(--panel); border-left:1px solid var(--panel-line);
+    padding:36px 26px; position:sticky; top:0; height:100vh; overflow-y:auto; overflow-x:hidden; flex-shrink:0; }
+  .side-label { font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink-faint); margin:0 0 20px; }
+  .side-empty { color:var(--ink-faint); font-size:13px; line-height:1.6; }
+  .side-word { font-family:"SF Mono",Menlo,monospace; font-size:20px; margin-bottom:4px;
+    word-break:break-all; }
+  .side-kind { display:inline-block; font-size:10.5px; text-transform:uppercase;
+    letter-spacing:.06em; padding:2px 7px; border-radius:4px; background:var(--active);
+    margin-bottom:18px; }
+  .side-row { margin-bottom:16px; }
+  .side-row .r-label { font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--ink-faint); margin-bottom:3px; }
+  .side-row .r-val { font-size:13.5px; line-height:1.55; overflow-wrap:anywhere; word-break:break-word; }
+  .side-row .r-val code { font-family:"SF Mono",Menlo,monospace; font-size:12.5px;
+    background:var(--code-bg); padding:1px 5px; border-radius:3px; color:var(--var); }
+  .side-note { margin-top:22px; padding-top:18px; border-top:1px dashed var(--panel-line); }
+  .side-note .r-label { font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--ink-faint); margin-bottom:8px; }
+  pre.side-ex { margin:0; background:var(--code-bg); border:1px solid var(--panel-line);
+    border-radius:6px; padding:12px 13px; font-family:"SF Mono",Menlo,monospace;
+    font-size:12px; line-height:1.7; color:var(--ink-dim); white-space:pre-wrap;
+    overflow-wrap:anywhere; word-break:break-word; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; margin:0 0 14px 2px; font-size:11.5px; }
+  .legend span { display:inline-flex; align-items:center; gap:5px; color:var(--ink-faint); }
+  .legend i { width:9px; height:9px; border-radius:2px; display:inline-block; }
+</style>
+</head>
+<body>
+  <div class="main">
+    <div class="tabbar" id="tabbar"></div>
+    <div class="code-pane">
+      <div class="legend">
+        <span><i style="background:var(--kw)"></i>ключевое слово</span>
+        <span><i style="background:var(--fn)"></i>функция</span>
+        <span><i style="background:var(--var)"></i>переменная</span>
+        <span><i style="background:var(--lib)"></i>библиотека</span>
+        <span><i style="background:var(--str)"></i>строка</span>
+        <span><i style="background:var(--num)"></i>число</span>
+      </div>
+      <pre class="code" id="code"></pre>
+    </div>
+  </div>
+  <aside class="side">
+    <p class="side-label">Описание</p>
+    <div id="side-body">
+      <p class="side-empty">Это пустой макет. Наведи на слова в example.py, чтобы увидеть все типы токенов. Чтобы вставить свой код — замени массивы FILES и DATA в &lt;script&gt; (формат описан в комментарии там же).</p>
+    </div>
+  </aside>
+  <div id="tooltip"></div>
+
+  <div id="cheat">
+    <div class="cheat-title">Формат токена</div>
+    <code>{t, c, desc, src, ex?, loop?, anchor?}</code>
+    <div class="cheat-row"><b>c:</b> kw·fn·var·lib·str·num·attr·punct·ws</div>
+    <div class="cheat-row"><b>loop/anchor:</b> общий id (L1) связывает for и его переменные</div>
+    <div class="cheat-row cheat-dim">ws — пробелы/отступы, без desc</div>
+  </div>
+<script>
+// свой код подставляется так:
+//   FILES - имена вкладок, DATA - { "имя.py": [строки] }, строка = массив токенов
+//   токен: { t:"текст", c:"класс", desc:"описание", src:"источник", ex:"пример" }
+//   классы (c): kw fn var lib str num attr comment punct ws
+//   без desc токен просто рисуется без подсказки (скобки, пробелы и т.п.)
+//   loop у переменной цикла + anchor у for/in с одним id ("L1") — наведение
+//   подсвечивает всю связку
+
+const FILES = ["example.py"];
+
+const DATA = {
+  "example.py": [
+    [{t:"# ЗАМЕНИ ЭТО СВОИМ КОДОМ — формат токенов описан ниже", c:"comment"}],
+    [],
+    [{t:"import", c:"kw", desc:"КЛЮЧЕВОЕ СЛОВО: сюда пишешь, что оно делает.", src:"Источник (напр. Синтаксис Python)", ex:"import os"},
+     {t:" ", c:"ws"},
+     {t:"library", c:"lib", desc:"БИБЛИОТЕКА: описание модуля.", src:"Откуда (напр. Стандартная библиотека)", ex:"library.func()"}],
+    [{t:"counter", c:"var", desc:"ПЕРЕМЕННАЯ: что она хранит.", src:"Определена в коде"},
+     {t:" ", c:"ws"}, {t:"=", c:"punct"}, {t:" ", c:"ws"},
+     {t:"0", c:"num", desc:"ЧИСЛО: числовой литерал.", src:"Литерал"}],
+    [],
+    [{t:"for", c:"kw", anchor:"L1", desc:"ЦИКЛ: наведи — подсветится вся связка цикла L1.", src:"Синтаксис Python", ex:"for x in items:\n    ..."},
+     {t:" ", c:"ws"},
+     {t:"item", c:"var", loop:"L1", desc:"ПЕРЕМЕННАЯ ЦИКЛА: связана с L1, меняется каждую итерацию.", src:"Переменная цикла L1"},
+     {t:" ", c:"ws"},
+     {t:"in", c:"kw", anchor:"L1", desc:"Коллекция цикла L1.", src:"Синтаксис Python", ex:"if x in xs: ..."},
+     {t:" ", c:"ws"},
+     {t:"items", c:"var", desc:"ПЕРЕМЕННАЯ: коллекция для перебора.", src:"Определена в коде"},
+     {t:":", c:"punct"}],
+    [{t:"    ", c:"ws"},
+     {t:"function", c:"fn", desc:"ФУНКЦИЯ / МЕТОД: что делает.", src:"Источник (напр. Встроенная функция)", ex:"function(arg)  # результат"},
+     {t:"(", c:"punct"},
+     {t:"item", c:"var", loop:"L1", desc:"Тот же элемент цикла L1.", src:"Переменная цикла L1"},
+     {t:",", c:"punct"}, {t:" ", c:"ws"},
+     {t:"key", c:"attr", desc:"ИМЕНОВАННЫЙ АРГУМЕНТ: параметр вызова.", src:"Параметр вызова функции"},
+     {t:"=", c:"punct"},
+     {t:"\"text\"", c:"str", desc:"СТРОКА: строковый литерал.", src:"Литерал"},
+     {t:")", c:"punct"}]
+  ]
+};
+
+const KIND = {
+  kw:"ключевое слово", fn:"функция", var:"переменная", num:"число",
+  lib:"библиотека", str:"строка", attr:"атрибут", comment:"комментарий",
+  punct:"", ws:""
+};
+
+const codeEl = document.getElementById("code");
+const tip = document.getElementById("tooltip");
+const sideBody = document.getElementById("side-body");
+
+let meta = []; // токены текущего файла, у которых есть desc
+
+const esc = s => String(s).replace(/[&<>]/g,
+  ch => ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : "&gt;");
+
+function render(name){
+  codeEl.innerHTML = "";
+  meta = [];
+  DATA[name].forEach((line, n) => {
+    const row = document.createElement("div");
+    row.className = "code-line";
+    row.innerHTML = '<span class="ln">' + (n + 1) + '</span>';
+    const body = document.createElement("span");
+    body.className = "line-content";
+    for (const tk of line) {
+      const s = document.createElement("span");
+      s.className = "tok " + tk.c;
+      s.textContent = tk.t;
+      if (tk.desc) { s.dataset.i = meta.length; meta.push(tk); }
+      if (tk.loop) s.dataset.loop = tk.loop;
+      if (tk.anchor) s.dataset.anchor = tk.anchor;
+      body.appendChild(s);
+    }
+    row.appendChild(body);
+    codeEl.appendChild(row);
+  });
+  flagWrapped();
+}
+
+// перенёсшиеся строки подкрашиваем фоном чуть темнее,
+// за эталон высоты берём первую непустую строку
+function flagWrapped(){
+  const rows = codeEl.querySelectorAll(".code-line");
+  let base = 0;
+  rows.forEach(r => { if (!base && r.offsetHeight) base = r.offsetHeight; });
+  rows.forEach(r => r.classList.toggle("wrapped", r.offsetHeight > base + 2));
+}
+window.addEventListener("resize", () => {
+  if (codeEl.children.length) flagWrapped();
+});
+
+function loopHl(id, on){
+  codeEl.querySelectorAll('[data-loop="' + id + '"]')
+    .forEach(s => s.classList.toggle("loop-lit", on));
+  codeEl.querySelectorAll('[data-anchor="' + id + '"]')
+    .forEach(s => s.classList.toggle("loop-anchor-lit", on));
+}
+
+// hover вешаем один раз на контейнер, а не на каждый токен
+codeEl.addEventListener("mouseover", e => {
+  const el = e.target.closest(".tok");
+  if (!el) return;
+
+  const lid = el.dataset.loop || el.dataset.anchor;
+  if (lid) loopHl(lid, true);
+  if (!("i" in el.dataset)) return;
+
+  const tk = meta[el.dataset.i];
+  const label = KIND[tk.c];
+
+  if (label) {
+    tip.innerHTML = '<span class="tt-word k-' + tk.c + '">' + esc(tk.t) + '</span>'
+      + '<span class="tt-kind k-' + tk.c + '">' + label + '</span>';
+    tip.classList.add("show");
+  } else tip.classList.remove("show");
+
+  let h = '<div class="side-word k-' + tk.c + '">' + esc(tk.t) + '</div>'
+    + '<div class="side-kind">' + (label || "") + '</div>'
+    + '<div class="side-row"><div class="r-label">Что делает</div>'
+    + '<div class="r-val">' + esc(tk.desc) + '</div></div>';
+  if (tk.src)
+    h += '<div class="side-row"><div class="r-label">Источник</div>'
+      + '<div class="r-val">' + esc(tk.src) + '</div></div>';
+  if (lid)
+    h += '<div class="side-row"><div class="r-label">Цикл</div>'
+      + '<div class="r-val">Связана с циклом <code>' + lid + '</code> — подсвечен в коде.</div></div>';
+  if (tk.ex)
+    h += '<div class="side-note"><div class="r-label">Пример использования</div>'
+      + '<pre class="side-ex">' + esc(tk.ex) + '</pre></div>';
+  sideBody.innerHTML = h;
+});
+
+codeEl.addEventListener("mouseout", e => {
+  const el = e.target.closest(".tok");
+  if (!el) return;
+  const lid = el.dataset.loop || el.dataset.anchor;
+  if (lid) loopHl(lid, false);
+  tip.classList.remove("show");
+});
+
+codeEl.addEventListener("mousemove", e => {
+  let x = e.clientX + 14, y = e.clientY + 16;
+  if (x + 280 > window.innerWidth) x = e.clientX - 284;
+  if (y + 140 > window.innerHeight) y = e.clientY - 150;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+});
+
+// вкладки
+const tabbar = document.getElementById("tabbar");
+FILES.forEach((f, i) => {
+  const t = document.createElement("button");
+  t.className = "tab" + (i ? "" : " active");
+  t.textContent = f;
+  t.onclick = () => {
+    tabbar.querySelector(".tab.active").classList.remove("active");
+    t.classList.add("active");
+    render(f);
+  };
+  tabbar.appendChild(t);
+});
+
+render(FILES[0]);
+</script>
+</body>
+</html>
